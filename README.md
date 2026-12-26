@@ -1,6 +1,6 @@
 # Multi-Asset Trading Signal Engine
 
-Inspired by Robert Carver’s *Systematic Trading*, this Python engine generates and combines trading signals across three ETFs.
+Inspired by Robert Carver’s book *Systematic Trading*, this Python engine generates and combines trading signals across three ETFs.
 
 **50 rule configurations · 3 ETFs · 1,000 bootstrap resamples per evaluation**
 
