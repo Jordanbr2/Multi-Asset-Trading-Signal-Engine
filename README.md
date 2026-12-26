@@ -1,4 +1,4 @@
-# Systematic Trading Backtester in Python
+# Multi-Asset Trading Signal Engine
 
 **50 rule configurations · 3 ETFs · 1,000 bootstrap resamples per evaluation**
 
