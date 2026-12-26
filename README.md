@@ -1,4 +1,4 @@
-# Systematic Trading Research in Python
+# Systematic Trading Backtester in Python
 
 **50 rule configurations · 3 ETFs · 1,000 bootstrap resamples per evaluation**
 
