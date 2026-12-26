@@ -1,8 +1,10 @@
 # Multi-Asset Trading Signal Engine
 
+Inspired by Robert Carver’s *Systematic Trading*, this Python engine generates and combines trading signals across three ETFs.
+
 **50 rule configurations · 3 ETFs · 1,000 bootstrap resamples per evaluation**
 
-This backtester compares trading signals across SPY, GDX and TLT. It uses **bootstrapping** to estimate the distribution of annualized Sharpe ratios for individual rules and a weighted combination of signals. The design draws on Robert Carver’s *Systematic Trading*.
+For each ETF (SPY, GDX and TLT), the engine uses **bootstrapping** to estimate how annualized Sharpe ratios vary across resamples for both individual rules and a weighted combination of signals.
 
 [Forecast engine](tradingRules.py) · [Bootstrap implementation](bootstrapCombinedRules.py#L9-L31) · [Time-series tests](test_forecasts.py#L25-L34) · [Run locally](#run-locally)
 
