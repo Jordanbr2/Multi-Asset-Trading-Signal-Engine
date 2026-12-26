@@ -1,3 +1,6 @@
+import numpy as np
+
+
 def estimate_diversification_multiplier(price_data, tickers):
     returns = price_data[tickers].pct_change().dropna()
     corr_matrix = returns.corr()

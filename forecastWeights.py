@@ -18,7 +18,7 @@ forecast_weights = {
     'EMACrossover_150_300': 0.02174,
     'VolumeDryUp_30': 0.02174,
     'MR_Bollinger_50': 0.02174,
-    'MR_Bollinger_Reentry_Strength': 0.02174,
+    'MR_Bollinger_Reentry_Strength_30': 0.02174,
     'EMACrossover_50_100': 0.01449,
     'SR_LowVolumeTrap_25': 0.01449,
     'MR_Z2ATR_50_30': 0.01449,

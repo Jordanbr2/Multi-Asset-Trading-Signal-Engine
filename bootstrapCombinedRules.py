@@ -1,8 +1,14 @@
+import numpy as np
+import pandas as pd
+
+from forecastWeights import forecast_weights
+from tradingRules import load_data, rules
+
+
 # === Robust Sharpe that always returns a dictionary ===
 def bootstrap_sharpe_dict(forecast, returns, n_samples=1000):
     forecast = forecast.shift(1).dropna()
-    returns = returns.loc[forecast.index]
-    pnl = forecast * returns
+    pnl = (forecast * returns).dropna()
 
     sr_list = []
     for _ in range(n_samples):
@@ -24,46 +30,31 @@ def bootstrap_sharpe_dict(forecast, returns, n_samples=1000):
         "95%_quantile": np.percentile(sr_list, 95)
     }
 
-# === Combine forecasts and evaluate ===
-combined_results = []
+def combined_forecast(prices, high, low, volume):
+    forecasts = {rule.name: rule.forecast(prices, high, low, volume) for rule in rules}
+    combined = pd.Series(0.0, index=prices.index)
+    for name, weight in forecast_weights.items():
+        combined = combined.add(weight * forecasts[name], fill_value=0)
+    return combined * 1.73
 
-for ticker in tickers:
-    prices = price_data[ticker]
-    high = high_data[ticker]
-    low = low_data[ticker]
-    volume = volume_data[ticker]
-    returns = prices.pct_change().dropna()
 
-    rule_forecasts = {}
-
-    for rule in rules:
-        try:
-            fcast = rule.forecast(prices, high, low, volume) * 1.73
-            if fcast.isna().all() or (fcast == 0).all():
-                continue
-            rule_forecasts[rule.name] = fcast
-        except Exception:
+def main():
+    combined_results = []
+    for ticker, prices, high, low, volume in load_data():
+        returns = prices.pct_change().dropna()
+        forecast = combined_forecast(prices, high, low, volume)
+        common = forecast.index.intersection(returns.index)
+        if common.empty:
             continue
+        stats = bootstrap_sharpe_dict(forecast.loc[common], returns.loc[common])
+        combined_results.append({"Asset": ticker, **stats})
 
-    combined_forecast = pd.Series(0.0, index=prices.index)
+    if not combined_results:
+        raise ValueError("No overlapping forecasts and returns.")
+    df_combined = pd.DataFrame(combined_results).sort_values(by="mean_sharpe", ascending=False)
+    print("\n=== Combined Forecast Sharpe Ratios ===\n")
+    print(df_combined)
 
-    for rule_name, weight in forecast_weights.items():
-        if rule_name in rule_forecasts:
-            combined_forecast = combined_forecast.add(weight * rule_forecasts[rule_name], fill_value=0)
 
-    combined_forecast = combined_forecast.dropna()
-    common = combined_forecast.index.intersection(returns.index)
-    if len(common) == 0:
-        continue
-
-    sr_dict = bootstrap_sharpe_dict(combined_forecast.loc[common], returns.loc[common])
-    combined_results.append({
-        "Asset": ticker,
-        **sr_dict
-    })
-
-# === Create DataFrame and display ===
-df_combined = pd.DataFrame(combined_results)
-df_combined = df_combined.sort_values(by="mean_sharpe", ascending=False)
-print("\n=== Combined Forecast Sharpe Ratios ===\n")
-print(df_combined)
+if __name__ == "__main__":
+    main()

@@ -3,14 +3,22 @@ import pandas as pd
 import numpy as np
 from sklearn.utils import resample
 
-# === Download Data ===
-tickers = ["SPY","GDX", "TLT"]
-data = yf.download(tickers, start="2010-01-01")
-price_data = data["Close"][tickers].ffill().dropna()
-high_data = data["High"][tickers]
-low_data = data["Low"][tickers]
+tickers = ["SPY", "GDX", "TLT"]
 
-volume_data = data["Volume"][tickers].ffill().dropna()
+
+def load_data():
+    """Download once per run, not when importing the rule classes."""
+    data = yf.download(tickers, start="2010-01-01", progress=False)
+    if data.empty:
+        raise ValueError("No market data returned.")
+    for ticker in tickers:
+        bars = data.xs(ticker, axis=1, level=1)
+        prices = bars["Close"].ffill().dropna()
+        if prices.empty:
+            raise ValueError(f"No closing prices for {ticker}.")
+        bars = bars.loc[prices.index]
+        yield ticker, prices, bars["High"], bars["Low"], bars["Volume"].ffill()
+
 
 # === Base Class ===
 class ForecastRule:
@@ -18,11 +26,9 @@ class ForecastRule:
         self.name = name
 
     def normalize_forecast(self, raw):
-        avg_abs = raw.abs().mean()
-        if avg_abs != 0:
-            scaled = 10 * raw / avg_abs
-        else:
-            scaled = raw
+        # Use only observations available on or before each forecast date.
+        avg_abs = raw.abs().expanding().mean()
+        scaled = 10 * raw / avg_abs.where(avg_abs != 0, 1)
         return scaled.clip(-20, 20)
 
     def forecast(self, prices, high=None, low=None, volume=None):
@@ -138,10 +144,7 @@ class VolumeReversal(ForecastRule):
         self.volume_window = volume_window
 
     def forecast(self, prices, high, low, volume):
-        prices, volume = prices.ffill().bfill(), volume.ffill().bfill()
-        if len(volume) < self.volume_window + 5:
-            return pd.Series(np.nan, index=prices.index)
-
+        prices, volume = prices.ffill(), volume.ffill()
         avg_vol = volume.rolling(self.volume_window, min_periods=1).mean()
         vol_spike = volume > 1.5 * avg_vol
 
@@ -152,7 +155,10 @@ class VolumeReversal(ForecastRule):
         forecast = pd.Series(0, index=prices.index, dtype=float)
         forecast[signal & (body < 0)] = -20
         forecast[signal & (body > 0)] = 20
-        return forecast.replace(0, np.nan).ffill(limit=1).fillna(0)
+        # Keep the original warm-up without checking the future series length.
+        forecast = forecast.replace(0, np.nan).ffill(limit=1).fillna(0)
+        forecast.iloc[:self.volume_window + 4] = np.nan
+        return forecast
 
 
 
@@ -167,7 +173,7 @@ class BollingerBreakout(ForecastRule):
         self.window = window
 
     def forecast(self, prices, high=None, low=None, volume=None):
-        prices = prices.ffill().bfill()
+        prices = prices.ffill()
         ma = prices.rolling(self.window).mean()
         std = prices.rolling(self.window).std()
 
@@ -193,9 +199,9 @@ class NR7Breakout(ForecastRule):
         self.lookback = lookback
 
     def forecast(self, prices, high, low, volume=None):
-        high = high.ffill().bfill()
-        low = low.ffill().bfill()
-        prices = prices.ffill().bfill()
+        high = high.ffill()
+        low = low.ffill()
+        prices = prices.ffill()
 
         range_ = high - low
         nr7 = range_ == range_.rolling(self.lookback).min()
@@ -218,7 +224,7 @@ class BollingerSqueeze(ForecastRule):
         self.window = window
 
     def forecast(self, prices, high=None, low=None, volume=None):
-        prices = prices.ffill().bfill()
+        prices = prices.ffill()
         std = prices.rolling(self.window, min_periods=1).std()
         width = 2 * std
         avg_width = width.rolling(self.window, min_periods=1).mean().replace(0, np.nan)
@@ -239,7 +245,7 @@ class BollingerSqueeze(ForecastRule):
 
 class MR_Bollinger_Reentry_Strength(ForecastRule):
     def __init__(self, window=20, std_dev=2):
-        super().__init__("MR_Bollinger_Reentry_Strength")
+        super().__init__(f"MR_Bollinger_Reentry_Strength_{window}")
         self.window = window
         self.std_dev = std_dev
 
@@ -313,8 +319,7 @@ class VolumeDryUp(ForecastRule):
 # === Bootstrap Sharpe ===
 def bootstrap_sharpe(forecast, returns, n_samples=1000):
     forecast = forecast.shift(1).dropna()
-    returns = returns.loc[forecast.index]
-    pnl = forecast * returns
+    pnl = (forecast * returns).dropna()
 
     sr_list = []
     for _ in range(n_samples):
@@ -322,7 +327,7 @@ def bootstrap_sharpe(forecast, returns, n_samples=1000):
         if sample.std() != 0:
             daily_sr = sample.mean() / sample.std()
             sr_list.append(daily_sr * np.sqrt(252))  # Annualize
-    return np.mean(sr_list)
+    return np.mean(sr_list) if sr_list else np.nan
 
 # === Run Forecast & Evaluation ===
 rules = [
@@ -356,10 +361,7 @@ rules = [
 
     # === Bollinger Band Squeeze ===
     BollingerSqueeze(20), BollingerSqueeze(30), BollingerSqueeze(50),
-    
-    # === Bollinger Band Squeeze ===
-    BollingerSqueeze(20), BollingerSqueeze(30), BollingerSqueeze(50),
-    
+
     # === MR_Bollinger_Reentry_Strength (Deviation from Bollinger mean) ===
     MR_Bollinger_Reentry_Strength(10), MR_Bollinger_Reentry_Strength(15), MR_Bollinger_Reentry_Strength(20),
     MR_Bollinger_Reentry_Strength(25), MR_Bollinger_Reentry_Strength(30),

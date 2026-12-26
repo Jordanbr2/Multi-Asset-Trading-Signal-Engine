@@ -1,6 +1,8 @@
 # Robert Carver–Inspired Algo Trading System | Python
 ## Brief Description / Motivation
-This project applies the principles of *Systematic Trading* by Robert Carver using the assistance of AI tools to code different rules based on multiple hypotheses, aiming to achieve a diversified rule-based strategy. It also uses **bootstrapping** and **average correlation** to determine forecast weights and the diversification number, reducing the risk of overfitting. The approach is fully mechanical and backtested over historical market data. Finally, all rules are combined to form a working strategy with a positive Sharpe ratio.
+This project uses AI-assisted Python code to explore rule-based forecasts inspired by Robert Carver's *Systematic Trading*. It evaluates individual rules and a weighted combination on daily SPY, GDX and TLT data. The combined script uses fixed weights from `forecastWeights.py` and a multiplier of 1.73.
+
+Each forecast is scaled using only observations through that date. The backtests apply it to the next day's return, then use bootstrap resampling to estimate Sharpe ratios. These are historical estimates, not live trading results.
 
 ---
 
@@ -15,17 +17,21 @@ This project applies the principles of *Systematic Trading* by Robert Carver usi
 ---
 
 ## Getting Started / Usage
-1. Install required libraries:
-   ```bash
-   pip install yfinance pandas numpy scikit-learn
+Run either backtest from the repository root. Each downloads its own data from Yahoo Finance.
+
+```bash
+python -m pip install yfinance pandas numpy scikit-learn
+python boostrappingSeperateRules.py  # Individual rules
+python bootstrapCombinedRules.py    # Weighted forecasts
+python -m unittest -v               # Offline regression tests
+```
 
 ## Results / Performance
-![image alt](https://github.com/Jordanbr2/Robert-Carver-Algo-Trading-System/blob/d43dbbb80b943ec06c0a9f387ab09559d82f63de/Combined%20Forecast.jpg)
+These screenshots predate the look-ahead fix. Run the scripts for updated estimates. Bootstrap results vary between runs.
 
----
-![image alt](https://github.com/Jordanbr2/Robert-Carver-Algo-Trading-System/blob/d43dbbb80b943ec06c0a9f387ab09559d82f63de/Rules%20SR.jpg)
+![Historical combined forecast](Combined%20Forecast.jpg)
 
----
+![Historical individual rule results](Rules%20SR.jpg)
 
 ## References/Links
 [Systematic Trading by Robert Carver](https://www.amazon.ca/Systematic-Trading-designing-trading-investing/dp/0857194453)
