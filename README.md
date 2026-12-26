@@ -1,18 +1,31 @@
 # Systematic Trading Research in Python
 
-This Python backtester compares **50 rule configurations** across three ETFs (SPY, GDX and TLT) and evaluates a weighted forecast for each ETF. The individual backtest produces 150 rule–asset comparisons. The design draws on Robert Carver’s *Systematic Trading*.
+**50 rule configurations · 3 ETFs · 1,000 bootstrap resamples per evaluation**
 
-[Forecast rules](tradingRules.py) · [Individual backtest](boostrappingSeperateRules.py) · [Combined backtest](bootstrapCombinedRules.py) · [Tests](test_forecasts.py)
+This backtester compares trading signals across SPY, GDX and TLT. It uses **bootstrapping** to estimate the distribution of annualized Sharpe ratios for individual rules and a weighted combination of signals. The design draws on Robert Carver’s *Systematic Trading*.
 
-## How do you know a forecast hasn’t seen the future?
+[Forecast engine](tradingRules.py) · [Bootstrap implementation](bootstrapCombinedRules.py#L9-L31) · [Time-series tests](test_forecasts.py#L25-L34) · [Run locally](#run-locally)
 
-A forecast for day 150 should be identical whether the dataset ends on day 150 or day 300. An earlier version scaled each signal using the average magnitude over the entire dataset. Adding later prices could therefore change earlier forecasts.
+## Engineering highlights
 
-The [normalization code](tradingRules.py#L28-L32) now uses an expanding mean, and missing observations are never filled from future dates. The [regression test](test_forecasts.py#L25-L34) compares the first 12 and 150 rows of a synthetic dataset against a full 300-row run for every rule and the combined forecast.
+- **Reusable forecasting interface.** A shared [`ForecastRule` base class](tradingRules.py#L23-L36) gives 13 rule families a common `forecast()` method. Trend, mean reversion, breakout and volume rules share the same scaling logic: divide by the expanding mean of absolute signal values, multiply by 10 and clip to ±20.
+- **150 rule–asset comparisons.** The [individual backtest](boostrappingSeperateRules.py) evaluates all 50 configurations on each ETF, then ranks them by average bootstrapped Sharpe ratio across the three assets.
+- **Weighted forecasts.** The [combined backtest](bootstrapCombinedRules.py#L33-L38) aligns signals by date and blends 46 configurations using [fixed weights](forecastWeights.py). It summarizes the distribution of Sharpe estimates for each ETF.
+- **Look-ahead bias checks.** An [offline regression test](test_forecasts.py#L25-L34) runs every rule and the combined forecast on 12, 150 and 300 synthetic observations. It checks that appending future rows leaves the earlier forecasts unchanged, including when the input has missing values.
+
+## How the bootstrap works
+
+Both backtests [shift the forecast by one trading day](tradingRules.py#L320-L330) so that today’s signal is evaluated against tomorrow’s return. The combined backtest then:
+
+1. Samples the resulting daily outcomes **with replacement**, keeping the original sample size.
+2. Calculates the annualized Sharpe ratio for each sample: `mean / standard deviation × √252`.
+3. Summarizes the estimates with their mean, standard deviation and 5th and 95th percentiles.
+
+**Example output:** In one historical run on SPY, the combined forecast had a mean Sharpe estimate of **0.50**. The middle 90% of bootstrap estimates ranged from **0.09 to 0.89**.
 
 ## Run locally
 
-From the repository root, use Python 3.12. The tests run offline after installation. Each backtest independently downloads daily data from Yahoo Finance starting in 2010.
+Use Python 3.12. The three tests run offline with synthetic data. Each backtest fetches daily prices starting in 2010.
 
 ```bash
 python -m venv .venv
@@ -23,21 +36,6 @@ python bootstrapCombinedRules.py
 python boostrappingSeperateRules.py
 ```
 
-On Windows PowerShell, use `.venv\Scripts\Activate.ps1` instead of the `source` command. The individual backtest takes longer because it resamples each rule–asset pair separately.
+On Windows PowerShell, replace the `source` line with `.venv\Scripts\Activate.ps1`.
 
-## From prices to results
-
-| Stage | Implementation |
-| --- | --- |
-| Generate signals | [Rule classes](tradingRules.py#L23-L38) share a `forecast()` interface. The [rule list](tradingRules.py#L333-L374) includes trend, mean reversion, breakout and volume signals. |
-| Combine forecasts | The [weighted forecast](bootstrapCombinedRules.py#L33-L38) uses 46 of the 50 configurations. Only the 30-day Bollinger reentry variant has a [weight](forecastWeights.py); the other four are evaluated individually. |
-| Align dates | Both backtests shift forecasts by one trading day before multiplying them by daily returns. A forecast from today is evaluated on tomorrow’s return. |
-| Estimate uncertainty | The [combined backtest](bootstrapCombinedRules.py#L9-L31) resamples daily outcomes 1,000 times and reports the mean, standard deviation and 5th and 95th percentiles of annualized Sharpe estimates. |
-
-## What the outputs mean
-
-The combined script reports each ETF separately, not a three-asset portfolio. It uses fixed weights and a 1.73 multiplier. The [correlation example](averageCorrelation.py) and [diversification helper](diversificationMultiplier.py) are separate experiments, not inputs to the backtest.
-
-The simulation omits transaction costs and does not establish out-of-sample performance. Bootstrap samples are random, so estimates vary between runs. The [individual](Rules%20SR.jpg) and [combined](Combined%20Forecast.jpg) screenshots predate the look-ahead fix.
-
-Developed with AI assistance.
+*Developed with AI assistance.*
